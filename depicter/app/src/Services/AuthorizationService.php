@@ -57,7 +57,9 @@ class AuthorizationService {
 	public function getUserSession(){
 		if ( !isset( $_COOKIE['depicter_session'] ) ) {
 			$session = wp_generate_uuid4();
-			setcookie( 'depicter_session', $session, 86400 * 30, '/' );
+			if ( ! headers_sent() ) {
+				setcookie( 'depicter_session', $session, time() + 86400 * 30, '/' );
+			}
 			return $session;
 		}
 		

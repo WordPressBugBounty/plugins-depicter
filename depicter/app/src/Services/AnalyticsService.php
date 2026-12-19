@@ -20,7 +20,11 @@ class AnalyticsService
 	public function track($sourceId, $eventType, $metaData = [])
 	{
 		try {
-			
+			// Not an error, the visitor has not given consent
+			if ( ! $this->hasConsent() ) {
+				return ['success' => true, 'tracked' => false];
+			}
+
 			$analyticsId = \Depicter::documentAnalyticsRepository()->create( $sourceId, $eventType );
 			
 			if (!$analyticsId) {
@@ -48,6 +52,20 @@ class AnalyticsService
 				'errors'  => [$e->getMessage()]
 			];
 		}
+	}
+
+	/**
+	 * Whether the visitor allows statistics tracking
+	 *
+	 * Uses the WP Consent API when it is active, otherwise allows tracking.
+	 *
+	 * @return bool
+	 */
+	public function hasConsent()
+	{
+		$hasConsent = function_exists('wp_has_consent') ? wp_has_consent('statistics') : true;
+
+		return (bool) apply_filters('depicter/analytics/has_consent', $hasConsent);
 	}
 
 	/**

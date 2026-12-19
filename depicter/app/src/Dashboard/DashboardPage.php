@@ -242,7 +242,8 @@ class DashboardPage
 	 */
 	public function renewTokens() {
 		if ( false === \Depicter::cache('base')->get( 'access_token' ) ) {
-			UserAPIService::renewTokens();
+			// Required on this page, so renew even during a backoff
+			UserAPIService::renewTokens( true );
 		}
 	}
 

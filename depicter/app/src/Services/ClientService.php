@@ -92,6 +92,7 @@ class ClientService
 		try{
 
 			$params = [
+				'timeout'     => 10,
 				'form_params' => [
 					'version'           => DEPICTER_VERSION,
 					'version_initial'   => \Depicter::options()->get('version_initial'),
@@ -133,6 +134,7 @@ class ClientService
 		try{
 
 			$response = \Depicter::remote()->post( 'v2/token/access', [
+				'timeout'     => 10,
 				'form_params' => [
 					'refresh_token' => $this->getRefreshToken( $force_check )
 				]
@@ -226,6 +228,13 @@ class ClientService
 
 
 	/**
+	 * How long a paid installation keeps its PRO tier after the license server first reports it
+	 * as not active. A single negative answer (a renewal still being processed, a temporary
+	 * members area error) must not remove PRO from a customer who has paid.
+	 */
+	const DOWNGRADE_DELAY = DAY_IN_SECONDS;
+
+	/**
 	 * Validate user activation status
 	 */
 	public function validateActivation() {
@@ -233,42 +242,7 @@ class ClientService
 			$response = \Depicter::remote()->post( 'v1/client/validate/activation' );
 			$info = JSON::decode( $response->getBody(), true);
 
-
-			if( is_null( $info['success'] ) ){
-				\Depicter::options()->set('activation_error_message', '' );
-
-			} elseif ( ! empty( $info['data'] ) ) {
-				\Depicter::options()->set('subscription_status', $info['data']['status'] );
-
-				if ( !empty( $info['data']['expires_at'] ) ) {
-					\Depicter::options()->set('subscription_expires_at', $info['data']['expires_at'] );
-				}
-
-				if ( !empty( $info['data']['subscription_id'] ) ) {
-					\Depicter::options()->set('subscription_id', $info['data']['subscription_id'] );
-				}
-
-				if ( !empty( $info['data']['manual_renew'] ) ) {
-					\Depicter::options()->set('manual_renew', $info['data']['manual_renew'] );
-				}
-
-				if ( empty( \Depicter::options()->get('initial_date', '') ) && !empty( $info['data']['created_at'] ) ) {
-					\Depicter::options()->set('initial_date', $info['data']['created_at'] );
-				}
-
-				\Depicter::options()->set('user_tier', $info['data']['user_tier'] ?? '' );
-				\Depicter::options()->set('activation_error_message', '' );
-
-				if ( $info['data']['status'] == 'active' ) {
-					return true;
-				}
-			} elseif( $info['success'] == 1 ){
-				return true;
-			}
-
-			if( ! empty( $info['log'] ) ) {
-				\Depicter::options()->set('activation_log_message', $info['log'] );
-			}
+			return $this->applyActivationResponse( is_array( $info ) ? $info : [] );
 
 		} catch ( GuzzleException $exception ) {
 			\Depicter::options()->set('activation_error_message'  , $exception->getMessage() );
@@ -276,6 +250,90 @@ class ClientService
 		}
 
 		return false;
+	}
+
+	/**
+	 * Store the result of an activation validation
+	 *
+	 * @param array $info Response body of the validation endpoint
+	 *
+	 * @return bool whether the installation is activated
+	 */
+	public function applyActivationResponse( array $info ) {
+
+		// no usable answer (connection problem on the license server side): keep current state
+		if( ! array_key_exists( 'success', $info ) || is_null( $info['success'] ) ){
+			\Depicter::options()->set('activation_error_message', '' );
+
+			if( ! empty( $info['log'] ) ) {
+				\Depicter::options()->set('activation_log_message', $info['log'] );
+			}
+			return false;
+		}
+
+		if ( ! empty( $info['data'] ) && is_array( $info['data'] ) ) {
+			$data     = $info['data'];
+			$isActive = ( $data['status'] ?? '' ) === 'active' && ! empty( $data['user_tier'] );
+
+			if ( ! $isActive && $this->shouldDelayDowngrade() ) {
+				\Depicter::options()->set( 'activation_log_message', ( $info['log'] ?? '' ) . ' [downgrade delayed]' );
+				return true;
+			}
+
+			\Depicter::options()->delete( 'activation_negative_since' );
+			\Depicter::options()->set('subscription_status', $data['status'] ?? '' );
+
+			if ( !empty( $data['expires_at'] ) ) {
+				\Depicter::options()->set('subscription_expires_at', $data['expires_at'] );
+			}
+
+			if ( !empty( $data['subscription_id'] ) ) {
+				\Depicter::options()->set('subscription_id', $data['subscription_id'] );
+			}
+
+			if ( array_key_exists( 'manual_renew', $data ) && ! is_null( $data['manual_renew'] ) ) {
+				\Depicter::options()->set('manual_renew', (bool) $data['manual_renew'] );
+			}
+
+			if ( empty( \Depicter::options()->get('initial_date', '') ) && !empty( $data['created_at'] ) ) {
+				\Depicter::options()->set('initial_date', $data['created_at'] );
+			}
+
+			\Depicter::options()->set('user_tier', $data['user_tier'] ?? '' );
+			\Depicter::options()->set('activation_error_message', '' );
+
+			if( ! empty( $info['log'] ) ) {
+				\Depicter::options()->set('activation_log_message', $info['log'] );
+			}
+
+			return $isActive;
+		}
+
+		if( ! empty( $info['log'] ) ) {
+			\Depicter::options()->set('activation_log_message', $info['log'] );
+		}
+
+		return $info['success'] == 1;
+	}
+
+	/**
+	 * Whether a "not active" answer should be ignored for now because the installation is paid
+	 * and the first negative answer is more recent than DOWNGRADE_DELAY.
+	 *
+	 * @return bool
+	 */
+	protected function shouldDelayDowngrade() {
+		if ( ! \Depicter::auth()->isPaid() ) {
+			return false;
+		}
+
+		$negativeSince = (int) \Depicter::options()->get( 'activation_negative_since', 0 );
+		if ( ! $negativeSince ) {
+			\Depicter::options()->set( 'activation_negative_since', time() );
+			return true;
+		}
+
+		return ( time() - $negativeSince ) < self::DOWNGRADE_DELAY;
 	}
 
 	/**

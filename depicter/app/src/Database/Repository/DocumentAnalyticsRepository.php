@@ -45,6 +45,11 @@ class DocumentAnalyticsRepository
 			return false;
 		}
 
+		// Nothing is recorded without the visitor's consent
+		if ( ! \Depicter::analytics()->hasConsent() ) {
+			return false;
+		}
+
 		$ipAddress = \Depicter::geoLocate()->getIP();
 		$userSession = \Depicter::authorization()->getUserSession();
 		$userID = is_user_logged_in() ? get_current_user_id() : 0;

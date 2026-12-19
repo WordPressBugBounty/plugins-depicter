@@ -75,12 +75,34 @@ class UserAPIService {
 	}
 
 	/**
+	 * Cache key of the token renewal backoff
+	 */
+	const RENEW_BACKOFF_KEY = 'token_renew_backoff';
+
+	/**
+	 * Seconds to pause token renewal after a failed attempt
+	 */
+	const RENEW_BACKOFF_DURATION = 5 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Renew access and refresh tokens
+	 *
+	 * Renewal pauses for a while after a failed attempt.
+	 *
+	 * @param bool $force Renew even during the pause, for pages that require the access token
 	 *
 	 * @return void
 	 */
-	public static function renewTokens() {
-		\Depicter::client()->getAccessToken();
+	public static function renewTokens( $force = false ) {
+		if ( ! $force && \Depicter::cache('base')->get( self::RENEW_BACKOFF_KEY ) ) {
+			return;
+		}
+
+		if ( \Depicter::client()->getAccessToken() ) {
+			\Depicter::cache('base')->delete( self::RENEW_BACKOFF_KEY );
+		} else {
+			\Depicter::cache('base')->set( self::RENEW_BACKOFF_KEY, time(), self::RENEW_BACKOFF_DURATION );
+		}
 	}
 
 	/**

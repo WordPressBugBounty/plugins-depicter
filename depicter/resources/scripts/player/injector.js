@@ -64,9 +64,30 @@ const replacePicture = (src, size, element) => {
    });
 };
 
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Accept a message only from the window that embeds this preview (the AI wizard),
+ * and only when it comes from this page's own origin.
+ * The wizard posts without a targetOrigin, which browsers deliver to same-origin windows only,
+ * so a message from any other origin or window (an opener, a popup, another frame) is never ours.
+ * @param {MessageEvent} event
+ */
+const isTrustedMessage = (event) =>
+   event.origin !== 'null' &&
+   event.origin === window.location.origin &&
+   event.source === window.parent &&
+   isPlainObject(event.data);
+
+const selectByClass = (targetElement, className) =>
+   targetElement ? targetElement.querySelectorAll('.' + CSS.escape(className)) : [];
+
 const replaceImages = (pattern, targetElement) => {
-   Object.entries(pattern).forEach(([className, { src, size }]) => {
-      targetElement.querySelectorAll('.' + className)?.forEach((element) => {
+   Object.entries(pattern).forEach(([className, image]) => {
+      if (!isPlainObject(image) || typeof image.src !== 'string') return;
+      const { src, size } = image;
+
+      selectByClass(targetElement, className).forEach((element) => {
          if (element.tagName === 'IMG') {
             replaceImg(src, size, element);
          } else if (element.tagName === 'PICTURE') {
@@ -87,22 +108,31 @@ const replaceImages = (pattern, targetElement) => {
 
 const replaceContent = (pattern, targetElement) => {
    Object.entries(pattern).forEach(([className, content]) => {
-      targetElement.querySelectorAll('.' + className)?.forEach((element) => {
-         element.innerHTML = content;
+      if (typeof content !== 'string' && typeof content !== 'number') return;
+
+      selectByClass(targetElement, className).forEach((element) => {
+         // Injected content is plain text. Never parse it as HTML.
+         element.textContent = String(content);
       });
    });
 };
 
 const replaceColors = (pattern, targetElement = document.documentElement) => {
    Object.entries(pattern).forEach(([color, value]) => {
+      // Only CSS custom properties (e.g. --depicter-color-0) may be set.
+      if (!color.startsWith('--') || typeof value !== 'string') return;
       targetElement.style.setProperty(color, value);
    });
 };
 
 window.depicterInjector = (target) => {
    const targetElement = document.querySelector(target);
+
    window.addEventListener('message', (event) => {
+      if (!isTrustedMessage(event)) return;
+
       const { data } = event;
+      if (data.action !== 'init' && !isPlainObject(data.pattern)) return;
 
       switch (data.action) {
          case 'replaceContent':

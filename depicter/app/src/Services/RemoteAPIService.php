@@ -62,9 +62,10 @@ class RemoteAPIService
 		$homeUrl = \Depicter::client()->getStableHomeUrl();
 
 		return [
+			'timeout'         => 30,
+			'connect_timeout' => 5,
 			'headers' => [
 				'user-agent'      => 'WordPress/'. $wp_version .'; '. $homeUrl,
-				'timeout'         => "30",
 				'X-DEPICTER-CKEY' => \Depicter::auth()->getClientKey(),
 				'X-DEPICTER-VER'  => DEPICTER_VERSION,
 				'X-DEPICTER-TIER' => \Depicter::auth()->getTier(),
@@ -183,7 +184,10 @@ class RemoteAPIService
 	 * @throws GuzzleException
 	 */
 	public function getAuthToken() {
-		$client = new Client();
+		$client = new Client([
+			'verify' => ABSPATH . WPINC . '/certificates/ca-bundle.crt',
+			'proxy' => $this->getProxy()
+		]);
 		$response = $client->post( $this->endpoint(), $this->getDefaultOptions() );
 
 		$body = JSON::decode( $response->getBody(), true );

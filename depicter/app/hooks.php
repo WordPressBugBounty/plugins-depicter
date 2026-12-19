@@ -180,9 +180,16 @@ add_action( 'admin_init', 'depicter_check_activation' );
 /**
  * Renew expired tokens
  *
+ * Not run on ajax and cron requests, so they never wait on a remote call.
+ * The dashboard and editor renew the tokens on their own.
+ *
  * @return void
  */
 function depicter_renew_tokens() {
+	if ( wp_doing_ajax() || wp_doing_cron() ) {
+		return;
+	}
+
 	if ( false === \Depicter::cache('base')->get( 'access_token' ) ) {
 		\Depicter\Services\UserAPIService::renewTokens();
 	}
@@ -234,3 +241,27 @@ function depicter_flush_documents_cache() {
 	}
 }
 add_action( 'depicter/plugin/updated', 'depicter_flush_documents_cache' );
+
+/**
+ * Declare compliance with the WP Consent API
+ */
+add_filter( 'wp_consent_api_registered_' . DEPICTER_PLUGIN_BASENAME, '__return_true' );
+
+/**
+ * Describe the analytics cookie for consent management plugins
+ *
+ * @return void
+ */
+function depicter_register_cookie_info() {
+	if ( function_exists( 'wp_add_cookie_info' ) ) {
+		wp_add_cookie_info(
+			'depicter_session',
+			'Depicter',
+			'statistics',
+			__( '30 days', 'depicter' ),
+			__( 'Counts unique visitors in slider and popup analytics.', 'depicter' ),
+			__( 'Session ID', 'depicter' )
+		);
+	}
+}
+add_action( 'init', 'depicter_register_cookie_info' );

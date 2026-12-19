@@ -5,7 +5,7 @@ Tags: slider, carousel slider, popup, post slider, slideshow
 Requires at least: 5.9
 Tested up to: 7.0
 Requires PHP: 7.4.0
-Stable tag: 4.8.6
+Stable tag: 4.9.0
 License: GPL-2.0-only
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Build Stunning Slider and Popup. Exit intent Popup, Image slider carousel, video slider carousel, post slider carousel, product slider, promote popup
@@ -91,6 +91,33 @@ To improve the user experience, Depicter may use the following 3rd party service
 15. Popup display rules – set smart conditions to show popups or notification bars based on user behavior and targeting.
 
 == Changelog ==
+
+###4.9.0
+- *Released: 2026-12-08*
+- **Added**
+- Nested selection: Click a group to select it, click again (or double-click) to select what's inside, and Cmd/Ctrl+click to pick the deepest element directly. Empty areas of unstyled groups no longer block clicks on the elements below.
+- Unpublish popups and notification bars right from the documents list in the dashboard.
+- Analytics now supports the WP Consent API: visitors are only counted after they allow statistics cookies, and the Depicter cookie is listed in consent management plugins.
+- **Improved**
+- Canvas selection: Enter selects an element's children, Shift+Enter selects its parent, and Esc steps out one level. Right-click › Select element now also lists the groups around it.
+- Locked elements no longer get in the way of clicks on the canvas; you can still reach them with right-click.
+- A PRO license is no longer removed after a single failed license check; it is kept for a day to allow for renewals still being processed.
+- Admin pages no longer slow down when the Depicter server can't be reached.
+- **Fixed**
+- Fixed Preview sometimes showing the document one step behind your latest edits.
+- Fixed clicking into a text without typing marking the document as having unpublished changes, and typed text being lost when the text was deselected.
+- Fixed responsive resizing for elements inside auto-layout containers.
+- Fixed images inside auto-layout containers zooming in and cropping when resized or moved.
+- Fixed the order of elements changing when enabling auto layout on a group.
+- Fixed size units switching from % to px after resetting a crop.
+- Fixed the text shadow being drawn over gradient text in the editor.
+- Fixed autoplay staying stopped on the slides after a slide with "Stop slideshow on this slide".
+- Fixed navigation bullets showing only one bullet on the published page.
+- Fixed the editor crashing when duplicating a slide that uses the Animation Wizard.
+- Fixed duplicating a slide creating two copies.
+- Fixed the date picker going back a year when moving from December to January.
+- Fixed the analytics session cookie expiring immediately, which counted returning visitors as new ones.
+- Fixed the queue table update failing during the database migration.
 
 ###4.8.6
 - *Released: 2026-11-21*
